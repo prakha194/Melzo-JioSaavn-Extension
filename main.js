@@ -284,7 +284,6 @@
         var length = 0, seconds = Number(song.duration) || 0, gap = -1;
         if (track.durationMs > 0 && seconds > 0) {
             gap = Math.abs(seconds * 1000 - track.durationMs);
-            if (gap > 60000 && !artist && !album) return null;
             if (gap <= 3000) length = 30;
             else if (gap <= 7000) length = 16;
             else if (gap <= 12000) length = 4;
@@ -296,9 +295,12 @@
         var plays = Number(song.playCount) || 0;
         var popularity = plays > 0 ? Math.min(6, Math.floor(Math.log(plays) / Math.LN10)) : 0;
 
-        // The song's own artist is the proof. Without it, the same album is: JioSaavn often credits
-        // a song to the label's artist, and gives a different length for the same recording.
-        if (!artist && !album && length < 30) return null;
+        // The song's own artist is the proof, and it carries a wide length (a film cut against an
+        // album cut). The album alone is weaker proof: it can hold a reprise or an extended take of
+        // the same title, so the length must be close. A title on its own proves nothing.
+        if (!artist && !album) return null;
+        if (!artist && gap > 25000) return null;
+        if (artist && gap > 60000) return null;
 
         var total = title + artist + length + album + popularity + soft;
         if (total < 90) return null;
@@ -487,6 +489,7 @@
         var answer = { song: best, files: usable };
         remember(track, answer);
         log('playing ' + best.name + (best.duration ? ' · ' + clock(best.duration) : '') +
+            (best.album && best.album.name ? ' · ' + best.album.name : '') +
             ' · AAC ' + usable[0].kbps + ' kbps');
         return answer;
     }
