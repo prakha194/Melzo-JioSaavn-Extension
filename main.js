@@ -235,6 +235,20 @@
         return s;
     }
 
+    // Whether one of the song's own artists is in the candidate's credits.
+    function artistHit(song, track) {
+        var wanted = [], artists = artistsOf(song);
+        list(track.artists).concat([track.artist]).forEach(function (name) {
+            if (name) wanted.push(name);
+        });
+        for (var i = 0; i < wanted.length; i++) {
+            for (var j = 0; j < artists.length; j++) {
+                if (sameName(wanted[i], artists[j].name)) return true;
+            }
+        }
+        return false;
+    }
+
     // null: not this song at all. Otherwise a number: higher is a better match.
     function score(song, track) {
         var haveFull = norm(song.name || song.title), wantFull = norm(track.title);
@@ -331,6 +345,20 @@
         return out.slice(0, MAX_QUERIES);
     }
 
+    // The length a file really has, from its byte size at the bitrate it was served at.
+    function secondsOf(file) {
+        if (!file || !file.size || !file.kbps) return -1;
+        return file.size * 8 / (file.kbps * 1000);
+    }
+    // [allowance]: how far the file may be from the track's length, as the match itself allowed
+    // (a wide one only when the song's own artist is on the candidate).
+    function sameLengthFile(file, track, allowance) {
+        var seconds = secondsOf(file);
+        if (seconds < 0 || !(track.durationMs > 0)) return true;   // nothing to compare against
+        var gap = Math.abs(seconds * 1000 - track.durationMs);
+        return gap <= Math.max(allowance, track.durationMs * 0.2);
+    }
+
     function clock(seconds) {
         var s = Math.round(Number(seconds) || 0);
         return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
@@ -412,6 +440,18 @@
         // Punjabi song of that name, the film one sits pages down. So the pages are read, and
         // the requests are capped so the hook still answers in time.
         var queries = queriesFor(track), best = null, bestScore = 0, tried = {}, calls = 0, done = false;
+        var ranked = [];
+        function offer(song, value) {
+            if (value === null || !song || !song.id) return;
+            for (var i = 0; i < ranked.length; i++) {
+                if (ranked[i].song.id === song.id) return;
+            }
+            ranked.push({ song: song, score: value });
+            ranked.sort(function (a, b) { return b.score - a.score; });
+            if (ranked.length > 4) ranked.pop();
+            if (value > bestScore) { best = song; bestScore = value; }
+        }
+
         for (var q = 0; q < queries.length && !done; q++) {
             for (var page = 0; page < PAGES && !done; page++) {
                 // Leave room for the file check after the search: a hook that overruns is a miss.
@@ -429,10 +469,7 @@
                     var song = songs[s];
                     if (!song || !song.id || tried[song.id]) continue;
                     tried[song.id] = true;
-                    var value = score(song, track);
-                    if (value === null || value <= bestScore) continue;
-                    best = song;
-                    bestScore = value;
+                    offer(song, score(song, track));
                 }
                 // A confident answer ends the search; a thin one is worth another page.
                 if (best && bestScore >= 150) { done = true; break; }
@@ -445,47 +482,52 @@
         if (track.album && left() > 5000 && (!best || bestScore < 140)) {
             try {
                 var onAlbum = fromAlbum(track, Math.min(4000, left() - 2500), tried);
-                var onAlbumScore = onAlbum ? score(onAlbum, track) : null;
-                if (onAlbumScore !== null && onAlbumScore > bestScore) {
-                    best = onAlbum;
-                    bestScore = onAlbumScore;
-                }
+                if (onAlbum) offer(onAlbum, score(onAlbum, track));
             } catch (e) {
                 log(T('api-failed') + ': ' + (e.message || e));
             }
         }
 
-        if (!best) {
+        if (!ranked.length) {
             log(T('not-found') + (track.title ? ': ' + track.title : ''));
             rememberMiss(track);
             return null;
         }
 
-        var files;
-        try {
-            files = filesOf(best, Math.min(7000, Math.max(1500, left())));
-        } catch (e) {
-            log(T('api-failed') + ': ' + (e.message || e));
-            return null;
+        // The file itself is the last word. Its byte size at the announced bitrate is its real
+        // length: a file that is not the length of the song is another recording, whatever the
+        // title and the album say, and the next candidate is tried instead.
+        var answer = null;
+        for (var c = 0; c < ranked.length && !answer; c++) {
+            var candidate = ranked[c].song;
+            if (left() < 1500) break;
+            var files;
+            try {
+                files = filesOf(candidate, Math.min(6000, Math.max(1200, left() - 800)));
+            } catch (e) {
+                log(T('api-failed') + ': ' + (e.message || e));
+                continue;
+            }
+            var usable = [];
+            for (var f = 0; f < files.length && f < 3; f++) {
+                if (left() < 1200) break;
+                if (!probe(files[f], Math.min(5000, Math.max(1200, left())))) continue;
+                if (!sameLengthFile(files[f], track, artistHit(candidate, track) ? 60000 : 25000)) {
+                    log('file of ' + candidate.name + ' is ' + clock(secondsOf(files[f])) +
+                        ', not ' + clock(track.durationMs / 1000) + ': another recording');
+                    continue;
+                }
+                usable.push(files[f]);
+            }
+            if (usable.length) answer = { song: candidate, files: usable };
         }
-        if (!files.length) {
-            log(T('no-audio') + ': ' + best.name);
+        if (!answer) {
+            log(T('no-audio') + ': ' + track.title);
             rememberMiss(track);
             return null;
         }
-
-        var usable = [];
-        for (var f = 0; f < files.length && f < 3; f++) {
-            if (left() < 1200) break;
-            if (!probe(files[f], Math.min(6000, Math.max(1200, left())))) continue;
-            usable.push(files[f]);
-        }
-        if (!usable.length) {
-            log(T('no-audio') + ': ' + best.name);
-            rememberMiss(track);
-            return null;
-        }
-
+        best = answer.song;
+        var usable = answer.files;
         var answer = { song: best, files: usable };
         remember(track, answer);
         log('playing ' + best.name + (best.duration ? ' · ' + clock(best.duration) : '') +
