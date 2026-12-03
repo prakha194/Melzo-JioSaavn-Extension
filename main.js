@@ -19,6 +19,7 @@
     var PAGES = 2;
     var MAX_CALLS = 5;
     var CACHE_MS = 600000;
+    var MISS_MS = 90000;
     var CACHE_MAX = 24;
     // A hook call is short (15 s for audio, 30 s for downloads). Each request gets a slice of it.
     var AUDIO_BUDGET = 11000;
@@ -256,13 +257,21 @@
             }
         }
 
-        // The length proves the audio is this song. With the song's own artist on the candidate a
-        // wide gap is still the same song (a film cut and an album cut, an edit); without the
-        // artist the length has to be close, because the title alone proves nothing.
+        // The same album is proof of the same song, whatever its length: JioSaavn and Spotify
+        // disagree about the length of one recording all the time (a film cut, a wrong tag).
+        var album = 0;
+        if (track.album && song.album && song.album.name &&
+            cleanTitle(song.album.name) === cleanTitle(track.album)) {
+            album = 20;
+        }
+
+        // The length proves the audio is this song. With the song's own artist, or on the song's own
+        // album, a wide gap is still the same song; otherwise the length has to be close, because
+        // the title alone proves nothing.
         var length = 0, seconds = Number(song.duration) || 0, gap = -1;
         if (track.durationMs > 0 && seconds > 0) {
             gap = Math.abs(seconds * 1000 - track.durationMs);
-            if (gap > 60000) return null;
+            if (gap > 60000 && !artist && !album) return null;
             if (gap <= 3000) length = 30;
             else if (gap <= 7000) length = 16;
             else if (gap <= 12000) length = 4;
@@ -270,19 +279,13 @@
             else length = -10;
         }
 
-        var album = 0;
-        if (track.album && song.album && song.album.name &&
-            cleanTitle(song.album.name) === cleanTitle(track.album)) {
-            album = 20;
-        }
-
         // The official upload is the most played one; a small nudge, never a reason on its own.
         var plays = Number(song.playCount) || 0;
         var popularity = plays > 0 ? Math.min(6, Math.floor(Math.log(plays) / Math.LN10)) : 0;
 
-        // The song's own artist is the proof. Without it, the same album or a length that matches
-        // to the second must be: JioSaavn often credits a song to its label's artist instead.
-        if (!artist && !(album && (gap < 0 || gap <= 25000)) && length < 30) return null;
+        // The song's own artist is the proof. Without it, the same album is: JioSaavn often credits
+        // a song to the label's artist, and gives a different length for the same recording.
+        if (!artist && !album && length < 30) return null;
 
         var total = title + artist + length + album + popularity + soft;
         if (total < 90) return null;
@@ -331,6 +334,16 @@
         }
         return null;
     }
+    // A song the source does not have is asked again by Melzo (ahead, then on start, then a retry).
+    // Each ask costs the search; the miss is kept so the next ones answer at once.
+    var misses = {};
+    function missKey(track) { return cacheKey(track); }
+    function recentMiss(track) {
+        var at = misses[missKey(track)];
+        return at && Date.now() - at < MISS_MS;
+    }
+    function rememberMiss(track) { misses[missKey(track)] = Date.now(); }
+
     function remember(track, value) {
         cache.push({ key: cacheKey(track), at: Date.now(), value: value });
         while (cache.length > CACHE_MAX) cache.shift();
@@ -372,6 +385,10 @@
         log('asked: ' + track.title + (track.artist ? ' — ' + track.artist : ''));
         var hit = cached(track);
         if (hit) return hit;
+        if (recentMiss(track)) {
+            log('no JioSaavn song for ' + track.title + ' (asked a moment ago)');
+            return null;
+        }
 
         var end = Date.now() + budget;
         function left() { return end - Date.now(); }
@@ -425,6 +442,7 @@
 
         if (!best) {
             log(T('not-found') + (track.title ? ': ' + track.title : ''));
+            rememberMiss(track);
             return null;
         }
 
@@ -437,6 +455,7 @@
         }
         if (!files.length) {
             log(T('no-audio') + ': ' + best.name);
+            rememberMiss(track);
             return null;
         }
 
@@ -448,6 +467,7 @@
         }
         if (!usable.length) {
             log(T('no-audio') + ': ' + best.name);
+            rememberMiss(track);
             return null;
         }
 
