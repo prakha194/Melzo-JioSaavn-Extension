@@ -41,7 +41,7 @@ Every play is a search on JioSaavn (`/api/search/songs`), then a score over the 
 - **Title** — exact, or the same title with a film/album suffix. Anything else is dropped.
 - **Version words** — `lofi`, `remix`, `cover`, `unplugged`, `slowed`, `instrumental`, `karaoke`, `8d`, `live`… must be on both sides or neither. A lofi flip never stands in for the song.
 - **Artist** — one of the song's artists must appear among the JioSaavn credits (primary or featured). `A.R. Rahman` and `A R Rahman` are the same name.
-- **Length** — within 3 s of the Spotify length scores best; past 12 s the candidate is dropped.
+- **Length** — within 3 s of the Spotify length scores best. A bigger gap (a film cut and an album cut) only ranks the candidate lower; it never drops it.
 - **Album** and **play count** break ties, so the official upload wins over duplicates.
 
 Before answering, the extension reads one byte of the file with a `Range` request to be sure the address answers with audio, and to learn its size. No confident match → no answer, and Melzo plays the song on Spotify as before.
@@ -56,6 +56,7 @@ The extension's own log (its page, **Log**) now says, for every song:
 
 ```
 asked: Maya — Ashutosh KC
+file 206 audio/mp4 4123 KB
 playing Maya (Acoustic) · AAC 320 kbps
 ```
 
@@ -63,6 +64,9 @@ playing Maya (Acoustic) · AAC 320 kbps
 - **`asked:` then `No JioSaavn song matched`** — JioSaavn has no recording of that song that passes the match. Melzo plays it on Spotify as usual.
 - **`asked:` then `JioSaavn had no playable file`** — the song is in the catalogue but the CDN gave nothing usable.
 - **`Could not reach JioSaavn`** — the API did not answer; try again in a minute.
+- **`retry 1: AAC 160 kbps`** — Melzo refused the 320 kbps address and asked again; the next quality is handed over.
+
+Melzo also remembers a miss for about a minute: a song that got no answer is not asked again at once, so play another song before retrying.
 
 ## Build
 

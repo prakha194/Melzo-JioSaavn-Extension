@@ -11,6 +11,9 @@
     'use strict';
 
     var API = 'https://jio-saavn-api.ritubot.workers.dev';
+    // The CDN is happiest with a browser-shaped request; Melzo sends these with the file.
+    var UA = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) ' +
+        'Chrome/126.0.0.0 Mobile Safari/537.36';
     var PAGE_SIZE = 10;
     var MAX_QUERIES = 3;
     var CACHE_MS = 600000;
@@ -171,6 +174,7 @@
         if (total) file.size = Number(total[1]);
         else if (r.status === 200 && headers['content-length']) file.size = Number(headers['content-length']);
         file.url = address;
+        log('file ' + r.status + ' ' + (type || 'untyped') + ' ' + (file.size ? Math.round(file.size / 1024) + ' KB' : 'size unknown'));
         return true;
     }
 
@@ -217,7 +221,7 @@
         }
         var soft = 0;
         for (var w = 0; w < SOFT.length; w++) {
-            if ((have.indexOf(SOFT[w]) >= 0) !== (want.indexOf(SOFT[w]) >= 0)) soft = -20;
+            if ((have.indexOf(SOFT[w]) >= 0) !== (want.indexOf(SOFT[w]) >= 0)) soft = -15;
         }
 
         var wanted = [], artists = artistsOf(song), artist = 0;
@@ -231,13 +235,13 @@
             }
         }
 
-        var length = 0, seconds = Number(song.duration) || 0;
+        var length = 0, seconds = Number(song.duration) || 0, gap = -1;
         if (track.durationMs > 0 && seconds > 0) {
-            var gap = Math.abs(seconds * 1000 - track.durationMs);
+            gap = Math.abs(seconds * 1000 - track.durationMs);
             if (gap <= 3000) length = 30;
             else if (gap <= 7000) length = 16;
             else if (gap <= 12000) length = 4;
-            else return null;
+            // A bigger gap is a different cut (film vs album), which ranks lower but can still answer.
         }
 
         var album = 0;
@@ -250,13 +254,10 @@
         var popularity = plays > 0 ? Math.min(6, Math.floor(Math.log(plays) / Math.LN10)) : 0;
 
         // Without the artist lining up, only an exact title on the same album counts.
-        if (!artist) {
-            if (!strict() && title === 100 && length >= 16) { /* loose mode */ }
-            else if (title !== 100 || !album || length < 16) return null;
-        }
+        if (!artist && strict() && !(title === 100 && album)) return null;
 
         var total = title + artist + length + album + popularity + soft;
-        if (total < 110) return null;
+        if (total < 90) return null;
         return total;
     }
 
@@ -366,6 +367,9 @@
 
     // ---------------------------------------------------------------- hooks
 
+    // Melzo asks again only when the address it was given was refused: the next quality is the answer then.
+    var audioTries = {};
+
     myspoti.provide('audio-source', function (track) {
         var answer;
         try {
@@ -375,9 +379,14 @@
             return null;
         }
         if (!answer) return null;
-        var file = answer.files[0];
+        var key = cacheKey(track);
+        var tries = audioTries[key] || 0;
+        audioTries[key] = tries + 1;
+        var file = answer.files[tries % answer.files.length];
+        if (tries) log('retry ' + tries + ': AAC ' + file.kbps + ' kbps');
         return {
             url: file.url,
+            headers: { 'User-Agent': UA, Referer: 'https://www.jiosaavn.com/' },
             mimeType: 'audio/mp4',
             durationMs: track.durationMs,
             expiresInMs: 600000,

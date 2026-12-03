@@ -1,8 +1,8 @@
 {
   "id": "io.github.prakha194.melzo.jiosaavn",
   "name": "Melzo — JioSaavn",
-  "version": "1.0.1",
-  "versionCode": 2,
+  "version": "1.0.2",
+  "versionCode": 3,
   "apiVersion": 1,
   "author": "Prashant",
   "description": "Streams and downloads the song you are playing from JioSaavn, in AAC up to 320 kbps. Finds the official recording by title, artist, album and length, and only answers when the match is certain. Made for Melzo, an ad-free Spotify music player.",
@@ -15,7 +15,7 @@
     "downloads",
     "melzo"
   ],
-  "changelog": "1.0.1 — an acoustic or live take of the same song can now answer when it is the only recording JioSaavn has; lofi, remix, cover and karaoke still never match. The log now shows every song asked and every file played, so a miss is visible. The status check no longer switches the extension off on a slow network.",
+  "changelog": "1.0.2 — a length that differs (a film and an album cut of one song) no longer refuses the match; only a title that is another recording (lofi, remix, cover, karaoke) does. The file is handed over with a browser User-Agent and a JioSaavn Referer, a refused address is retried at the next quality, and the log shows the file's HTTP status, type and size.",
   "welcome": {
     "message": "Plays the song you pick from JioSaavn instead of Spotify, in AAC up to 320 kbps. Works for the whole queue, and downloads come from the same source.",
     "steps": [
