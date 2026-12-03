@@ -16,7 +16,7 @@
     var CACHE_MS = 600000;
     var CACHE_MAX = 24;
     // A hook call is short (15 s for audio, 30 s for downloads). Each request gets a slice of it.
-    var AUDIO_BUDGET = 11000;
+    var AUDIO_BUDGET = 13000;
     var DOWNLOAD_BUDGET = 26000;
 
     var MESSAGES = {
@@ -33,10 +33,14 @@
     }
 
     // Words that mark a different recording of the same song. Both titles must agree on them.
-    var VERSIONS = ['lofi', 'lo fi', 'slowed', 'reverb', 'remix', 'cover', 'unplugged',
-        'instrumental', 'karaoke', 'reprise', 'acoustic', '8d', 'sped up', 'speed up',
-        'nightcore', 'mashup', 'medley', 'tribute', 'jhankar', 'female version',
-        'male version', 'sad version', 'live'];
+    // These are a different recording for certain: a mismatch is no match at all.
+    var HARD = ['lofi', 'lo fi', 'slowed', 'reverb', 'remix', 'nightcore', 'sped up', 'speed up',
+        'mashup', 'medley', 'tribute', 'karaoke', 'jhankar', '8d', 'instrumental', 'cover',
+        'female version', 'male version', 'sad version'];
+    // A different take of the same song, not another song: a mismatch costs points but can still
+    // answer when it is the only recording JioSaavn has (a title reads "Maya (Acoustic)" while
+    // Spotify calls it "Maya").
+    var SOFT = ['acoustic', 'unplugged', 'live', 'reprise', 'demo'];
 
     // ---------------------------------------------------------------- text
 
@@ -207,9 +211,13 @@
         else if (want.indexOf(have) === 0) title = 70;
         else return null;
 
-        for (var v = 0; v < VERSIONS.length; v++) {
-            var word = VERSIONS[v];
+        for (var v = 0; v < HARD.length; v++) {
+            var word = HARD[v];
             if ((have.indexOf(word) >= 0) !== (want.indexOf(word) >= 0)) return null;
+        }
+        var soft = 0;
+        for (var w = 0; w < SOFT.length; w++) {
+            if ((have.indexOf(SOFT[w]) >= 0) !== (want.indexOf(SOFT[w]) >= 0)) soft = -20;
         }
 
         var wanted = [], artists = artistsOf(song), artist = 0;
@@ -247,7 +255,7 @@
             else if (title !== 100 || !album || length < 16) return null;
         }
 
-        var total = title + artist + length + album + popularity;
+        var total = title + artist + length + album + popularity + soft;
         if (total < 110) return null;
         return total;
     }
@@ -292,6 +300,7 @@
 
     function resolve(track, budget) {
         if (!track || !track.title) return null;
+        log('asked: ' + track.title + (track.artist ? ' — ' + track.artist : ''));
         var hit = cached(track);
         if (hit) return hit;
 
@@ -351,6 +360,7 @@
 
         var answer = { song: best, files: usable };
         remember(track, answer);
+        log('playing ' + best.name + ' · AAC ' + usable[0].kbps + ' kbps');
         return answer;
     }
 
@@ -400,15 +410,18 @@
     });
 
     myspoti.provide('status', function () {
+        // A slow or missing answer must never switch the extension off: Melzo just gets no audio.
         try {
-            var r = myspoti.http.get(API + '/', { timeout: 3000 });
-            return r && r.ok
-                ? { live: true, detail: 'JioSaavn answers' }
-                : { live: false, detail: 'JioSaavn did not answer' };
+            var r = myspoti.http.get(API + '/api/search/songs?query=a&limit=1', { timeout: 2500 });
+            if (r && r.ok) return { live: true, detail: 'JioSaavn answers' };
+            if (r && r.status >= 500) return { live: false, detail: 'JioSaavn is down (HTTP ' + r.status + ')' };
+            return { live: true, detail: 'JioSaavn answered HTTP ' + (r ? r.status : '?') };
         } catch (e) {
-            return { live: false, detail: T('api-failed') };
+            return { live: true, detail: 'JioSaavn is slow right now' };
         }
     });
+
+    log('JioSaavn ready' + (myspoti.extension && myspoti.extension.version ? ' ' + myspoti.extension.version : ''));
 
     // For the desktop harness: the matching rules, without the app.
     if (typeof module !== 'undefined' && module.exports) {

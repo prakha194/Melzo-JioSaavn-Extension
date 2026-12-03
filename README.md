@@ -22,7 +22,7 @@
 2. **Settings → Playback → audio sources** → drag this extension **above Spotify**
 3. **Settings → Downloads → downloads** → keep it first, to download from JioSaavn too
 
-Open the extension's page to pick the quality: 320, 160 or 96 kbps.
+Open the extension's page to pick the quality: **320 kbps by default**, or 160 / 96 to save data.
 
 ## What it does
 
@@ -49,6 +49,20 @@ Before answering, the extension reads one byte of the file with a `Range` reques
 ## Privacy
 
 Nothing is collected or sent anywhere except to the JioSaavn API and its CDN. The only hosts the extension may reach are `jio-saavn-api.ritubot.workers.dev` and `*.saavncdn.com`, both listed in the manifest. There is no account, no login, no token.
+
+## If a song does not play
+
+The extension's own log (its page, **Log**) now says, for every song:
+
+```
+asked: Maya — Ashutosh KC
+playing Maya (Acoustic) · AAC 320 kbps
+```
+
+- **No `asked:` line at all** — Melzo never called the extension. In Settings → Playback → audio sources the row says *"Not asked: Spotify is above"*: drag **Melzo — JioSaavn** above **Spotify**. Sources under Spotify are never asked.
+- **`asked:` then `No JioSaavn song matched`** — JioSaavn has no recording of that song that passes the match. Melzo plays it on Spotify as usual.
+- **`asked:` then `JioSaavn had no playable file`** — the song is in the catalogue but the CDN gave nothing usable.
+- **`Could not reach JioSaavn`** — the API did not answer; try again in a minute.
 
 ## Build
 
