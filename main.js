@@ -17,12 +17,12 @@
     var PAGE_SIZE = 20;
     var MAX_QUERIES = 3;
     var PAGES = 2;
-    var MAX_CALLS = 5;
+    var MAX_CALLS = 4;
     var CACHE_MS = 600000;
     var MISS_MS = 90000;
     var CACHE_MAX = 24;
     // A hook call is short (15 s for audio, 30 s for downloads). Each request gets a slice of it.
-    var AUDIO_BUDGET = 11000;
+    var AUDIO_BUDGET = 9000;
     var DOWNLOAD_BUDGET = 22000;
 
     var MESSAGES = {
@@ -404,7 +404,7 @@
                 var songs;
                 try {
                     calls++;
-                    songs = songsFor(queries[q], Math.min(4000, Math.max(1500, left() - 3000)), page);
+                    songs = songsFor(queries[q], Math.min(2500, Math.max(1200, left() - 3000)), page);
                 } catch (e) {
                     log(T('api-failed') + ': ' + (e.message || e));
                     break;
