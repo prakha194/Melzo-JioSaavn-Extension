@@ -1,0 +1,74 @@
+{
+  "id": "io.github.prakha194.melzo.jiosaavn",
+  "name": "Melzo — JioSaavn",
+  "version": "1.0.0",
+  "versionCode": 1,
+  "apiVersion": 1,
+  "author": "Prashant",
+  "description": "Streams and downloads the song you are playing from JioSaavn, in AAC up to 320 kbps. Finds the official recording by title, artist, album and length, and only answers when the match is certain. Made for Melzo, an ad-free Spotify music player.",
+  "homepage": "https://github.com/prakha194/Melzo-JioSaavn-Extension",
+  "category": "tools",
+  "tags": [
+    "jiosaavn",
+    "hindi",
+    "streaming",
+    "downloads",
+    "melzo"
+  ],
+  "changelog": "First release. Plays and downloads from JioSaavn in AAC 320 kbps, with a quality setting for streaming and downloads.",
+  "welcome": {
+    "message": "Plays the song you pick from JioSaavn instead of Spotify, in AAC up to 320 kbps. Works for the whole queue, and downloads come from the same source.",
+    "steps": [
+      "Settings → Playback → audio sources → drag Melzo — JioSaavn above Spotify",
+      "Settings → Downloads → downloads → keep it first to download from JioSaavn",
+      "Open the extension to pick 320, 160 or 96 kbps"
+    ]
+  },
+  "actions": [
+    {
+      "name": "audio.source",
+      "why": "Plays the matching JioSaavn recording in AAC up to 320 kbps"
+    },
+    {
+      "name": "download.source",
+      "why": "Downloads the matching JioSaavn recording as an m4a file"
+    },
+    {
+      "name": "settings.page",
+      "why": "Lets you pick the streaming and download quality"
+    },
+    {
+      "name": "network",
+      "hosts": [
+        "jio-saavn-api.ritubot.workers.dev",
+        "*.saavncdn.com"
+      ],
+      "why": "Searches JioSaavn and checks the audio file before handing it over"
+    }
+  ],
+  "settings": [
+    {
+      "key": "quality",
+      "type": "choice",
+      "label": "Quality",
+      "description": "The bitrate asked of JioSaavn. 320 kbps is the best it serves; lower ones save data.",
+      "options": [
+        "320 kbps",
+        "160 kbps",
+        "96 kbps"
+      ],
+      "default": "320 kbps",
+      "section": "playback",
+      "role": "quality"
+    },
+    {
+      "key": "strict",
+      "type": "toggle",
+      "label": "Only the official recording",
+      "description": "Refuses a song whose artist, album or length does not line up. Turn it off to accept a looser match.",
+      "default": true,
+      "section": "playback"
+    }
+  ],
+  "translations": {}
+}

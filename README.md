@@ -1,0 +1,67 @@
+<p align="center">
+  <img src="icon.png" alt="Melzo — JioSaavn" width="140">
+</p>
+
+<h1 align="center">Melzo — JioSaavn</h1>
+
+<p align="center">
+  <b>JioSaavn audio for Melzo.</b> Plays and downloads the official recording of the song you are playing, in AAC up to 320 kbps.
+</p>
+
+<p align="center">
+  <a href="https://github.com/prakha194/Melzo-JioSaavn-Extension/releases/latest"><img src="https://img.shields.io/github/v/release/prakha194/Melzo-JioSaavn-Extension?style=flat-square" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-green?style=flat-square" alt="License"></a>
+  <a href="https://github.com/prakha194/Melzo"><img src="https://img.shields.io/badge/made_for-Melzo-1DB954?style=flat-square" alt="Made for Melzo"></a>
+</p>
+
+---
+
+## Install
+
+1. Melzo → **Settings → Extensions → Store**, add `https://github.com/prakha194/Melzo-JioSaavn-Extension` as a repository and install **Melzo — JioSaavn**
+2. **Settings → Playback → audio sources** → drag this extension **above Spotify**
+3. **Settings → Downloads → downloads** → keep it first, to download from JioSaavn too
+
+Open the extension's page to pick the quality: 320, 160 or 96 kbps.
+
+## What it does
+
+| Hook | Answer |
+|---|---|
+| `audio.source` | The song's JioSaavn file, streamed in Melzo's own player (`audio/mp4`, AAC) |
+| `download.source` | The same file as an `.m4a`, 320 → 160 → 96 kbps, best first |
+| `status` | Whether the JioSaavn API answers right now |
+
+The song stays the Spotify song: like, lyrics, queue and Canvas work as usual. Only the sound comes from JioSaavn.
+
+## How the match is made
+
+Every play is a search on JioSaavn (`/api/search/songs`), then a score over the results:
+
+- **Title** — exact, or the same title with a film/album suffix. Anything else is dropped.
+- **Version words** — `lofi`, `remix`, `cover`, `unplugged`, `slowed`, `instrumental`, `karaoke`, `8d`, `live`… must be on both sides or neither. A lofi flip never stands in for the song.
+- **Artist** — one of the song's artists must appear among the JioSaavn credits (primary or featured). `A.R. Rahman` and `A R Rahman` are the same name.
+- **Length** — within 3 s of the Spotify length scores best; past 12 s the candidate is dropped.
+- **Album** and **play count** break ties, so the official upload wins over duplicates.
+
+Before answering, the extension reads one byte of the file with a `Range` request to be sure the address answers with audio, and to learn its size. No confident match → no answer, and Melzo plays the song on Spotify as before.
+
+## Privacy
+
+Nothing is collected or sent anywhere except to the JioSaavn API and its CDN. The only hosts the extension may reach are `jio-saavn-api.ritubot.workers.dev` and `*.saavncdn.com`, both listed in the manifest. There is no account, no login, no token.
+
+## Build
+
+```
+manifest.json   the extension's identity, actions and settings
+main.js         the whole extension (ES5, Rhino-safe)
+icon.png        256 px
+```
+
+The package is a zip of `manifest.json`, `main.js`, `icon.png`, `README.md` and `LICENSE` at its root — nothing else. Melzo reads it from the release asset named in `index.json`.
+
+## Credits
+
+The JioSaavn API at `jio-saavn-api.ritubot.workers.dev` is the unofficial [jiosaavn-api](https://github.com/sumitkolhe/jiosaavn-api) by Sumit Kolhe. This extension is not affiliated with JioSaavn or Spotify, and it does not host any audio.
+
+GPL-3.0. Made for [Melzo](https://github.com/prakha194/Melzo).

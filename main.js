@@ -1,0 +1,417 @@
+/* Melzo — JioSaavn
+ * Audio and download source for Melzo, from the JioSaavn catalogue.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * The extension only answers with a recording it is sure of: the title must line up,
+ * an artist must line up, the length must be the song's, and a version word (lofi, remix,
+ * cover, unplugged…) must be on both sides or neither. Anything else is "no answer", and
+ * Melzo plays the song on Spotify as usual.
+ */
+(function () {
+    'use strict';
+
+    var API = 'https://jio-saavn-api.ritubot.workers.dev';
+    var PAGE_SIZE = 10;
+    var MAX_QUERIES = 3;
+    var CACHE_MS = 600000;
+    var CACHE_MAX = 24;
+    // A hook call is short (15 s for audio, 30 s for downloads). Each request gets a slice of it.
+    var AUDIO_BUDGET = 11000;
+    var DOWNLOAD_BUDGET = 26000;
+
+    var MESSAGES = {
+        'not-found': 'No JioSaavn song matched this track',
+        'no-audio': 'JioSaavn had no playable file for this song',
+        'api-failed': 'Could not reach JioSaavn',
+        'search-failed': 'JioSaavn refused the search'
+    };
+    function T(id) {
+        return MESSAGES[id] || id;
+    }
+    function log(text) {
+        try { myspoti.log(text); } catch (e) {}
+    }
+
+    // Words that mark a different recording of the same song. Both titles must agree on them.
+    var VERSIONS = ['lofi', 'lo fi', 'slowed', 'reverb', 'remix', 'cover', 'unplugged',
+        'instrumental', 'karaoke', 'reprise', 'acoustic', '8d', 'sped up', 'speed up',
+        'nightcore', 'mashup', 'medley', 'tribute', 'jhankar', 'female version',
+        'male version', 'sad version', 'live'];
+
+    // ---------------------------------------------------------------- text
+
+    var PUNCT = /[!"#$%&'()*+,\-.\/:;<=>?@\[\\\]^_`{|}~]/g;
+    var ACCENTS = /[\u0300-\u036f]/g;
+
+    function trim(s) {
+        return String(s).replace(/^\s+|\s+$/g, '');
+    }
+
+    // Lower case, no accents, no punctuation, single spaces. Keeps Devanagari and other scripts.
+    function norm(value) {
+        var s = String(value === null || value === undefined ? '' : value);
+        if (typeof s.normalize === 'function') {
+            try { s = s.normalize('NFKD'); } catch (e) {}
+        }
+        s = s.replace(ACCENTS, '').toLowerCase();
+        s = s.replace(/&/g, ' and ');
+        s = s.replace(/[\u2018\u2019\u02bc\u00b4]/g, "'");
+        s = s.replace(PUNCT, ' ');
+        return trim(s.replace(/\s+/g, ' '));
+    }
+
+    function squash(value) {
+        return norm(value).replace(/\s+/g, '');
+    }
+
+    // "A.R. Rahman" and "A R Rahman" are the same person.
+    function sameName(a, b) {
+        var x = norm(a), y = norm(b);
+        if (!x || !y) return false;
+        if (x === y) return true;
+        if (squash(a) === squash(b)) return true;
+        return x.indexOf(y) >= 0 || y.indexOf(x) >= 0;
+    }
+
+    function list(value) {
+        if (value === null || value === undefined) return [];
+        return Object.prototype.toString.call(value) === '[object Array]' ? value : [value];
+    }
+
+    // ---------------------------------------------------------------- the API
+
+    function get(url, timeout) {
+        var r = myspoti.http.get(url, { timeout: timeout, headers: { Accept: 'application/json' } });
+        if (!r || !r.ok) return null;
+        try { return r.json(); } catch (e) { return null; }
+    }
+
+    function songsFor(query, timeout) {
+        var url = API + '/api/search/songs?query=' + encodeURIComponent(query) +
+            '&page=0&limit=' + PAGE_SIZE;
+        var body = get(url, timeout);
+        if (!body) return [];
+        var data = body.data;
+        if (!data) return [];
+        return list(data.results);
+    }
+
+    // The search answer usually carries downloadUrl already; a second call covers the rest.
+    function filesOf(song, timeout) {
+        var files = pick(song.downloadUrl);
+        if (files.length || !song.id) return files;
+        var body = get(API + '/api/songs/' + encodeURIComponent(song.id), timeout);
+        if (!body || !body.data) return [];
+        var one = list(body.data)[0];
+        return one ? pick(one.downloadUrl) : [];
+    }
+
+    // ---------------------------------------------------------------- quality
+
+    var ORDER = {
+        '320 kbps': ['320kbps', '160kbps', '96kbps', '48kbps'],
+        '160 kbps': ['160kbps', '96kbps', '320kbps', '48kbps'],
+        '96 kbps': ['96kbps', '48kbps', '160kbps', '320kbps']
+    };
+
+    function qualityKey() {
+        var q = '';
+        try { q = String(myspoti.settings.get('quality') || ''); } catch (e) {}
+        return ORDER[q] ? q : '320 kbps';
+    }
+
+    // The asked bitrate first, then the nearest ones it actually serves.
+    function pick(entries) {
+        var wanted = ORDER[qualityKey()], out = [], seen = {};
+        var rows = list(entries);
+        for (var i = 0; i < wanted.length; i++) {
+            for (var j = 0; j < rows.length; j++) {
+                var row = rows[j] || {};
+                var quality = String(row.quality || '').replace(/\s+/g, '');
+                if (quality !== wanted[i]) continue;
+                if (!row.url || !/^https:\/\/[^\/?#@\\]+\.saavncdn\.com\//.test(row.url)) continue;
+                if (seen[row.url]) continue;
+                seen[row.url] = true;
+                out.push({ url: row.url, kbps: parseInt(wanted[i], 10), size: 0 });
+            }
+        }
+        return out;
+    }
+
+    // One byte of the file, to be sure the address still answers and to learn its length.
+    function probe(file, timeout) {
+        var r, address = file.url;
+        for (var hop = 0; hop < 3; hop++) {
+            try {
+                r = myspoti.http.request({
+                    url: address, method: 'GET',
+                    headers: { Range: 'bytes=0-1' }, timeout: timeout
+                });
+            } catch (e) {
+                return true; // the network hiccuped, not the file: let Melzo try it
+            }
+            if (!r || r.error) return true;
+            // The CDN may hand over to another host; Melzo does not follow, so resolve it here.
+            var next = String((r.headers || {}).location || '');
+            if (r.status >= 300 && r.status < 400 && /^https:\/\/[^\/?#@\\]+\.saavncdn\.com\//.test(next)) {
+                address = next;
+                continue;
+            }
+            break;
+        }
+        if (!r || r.status !== 200 && r.status !== 206) return false;
+        var headers = r.headers || {};
+        var type = String(headers['content-type'] || '');
+        if (type && !/^(audio|video)\//i.test(type)) return false;
+        var total = /\/(\d+)\s*$/.exec(String(headers['content-range'] || ''));
+        if (total) file.size = Number(total[1]);
+        else if (r.status === 200 && headers['content-length']) file.size = Number(headers['content-length']);
+        file.url = address;
+        return true;
+    }
+
+    // ---------------------------------------------------------------- matching
+
+    function artistsOf(song) {
+        var out = [], seen = {};
+        function add(name, primary) {
+            var key = squash(name);
+            if (!key || seen[key]) return;
+            seen[key] = true;
+            out.push({ name: name, primary: !!primary });
+        }
+        var artists = song.artists || {};
+        list(artists.primary).forEach(function (a) { if (a && a.name) add(a.name, true); });
+        list(artists.all).forEach(function (a) { if (a && a.name) add(a.name, false); });
+        list(song.primaryArtists).forEach(function (n) { add(n, false); });
+        list(song.singers).forEach(function (n) { add(n, false); });
+        return out;
+    }
+
+    function strict() {
+        try {
+            var v = myspoti.settings.get('strict');
+            return v === undefined || v === null ? true : !!v;
+        } catch (e) { return true; }
+    }
+
+    // null: not this song at all. Otherwise a number: higher is a better match.
+    function score(song, track) {
+        var want = norm(track.title), have = norm(song.name || song.title);
+        if (!want || !have) return null;
+
+        var title;
+        if (have === want) title = 100;
+        else if (have.indexOf(want) === 0) title = 78;          // "Tum Hi Ho (From "Aashiqui 2")"
+        else if (have.indexOf(want) > 0) title = 66;
+        else if (want.indexOf(have) === 0) title = 70;
+        else return null;
+
+        for (var v = 0; v < VERSIONS.length; v++) {
+            var word = VERSIONS[v];
+            if ((have.indexOf(word) >= 0) !== (want.indexOf(word) >= 0)) return null;
+        }
+
+        var wanted = [], artists = artistsOf(song), artist = 0;
+        list(track.artists).concat([track.artist]).forEach(function (name) {
+            if (name) wanted.push(name);
+        });
+        for (var i = 0; i < wanted.length; i++) {
+            for (var j = 0; j < artists.length; j++) {
+                if (!sameName(wanted[i], artists[j].name)) continue;
+                artist = Math.max(artist, artists[j].primary ? 40 : 26);
+            }
+        }
+
+        var length = 0, seconds = Number(song.duration) || 0;
+        if (track.durationMs > 0 && seconds > 0) {
+            var gap = Math.abs(seconds * 1000 - track.durationMs);
+            if (gap <= 3000) length = 30;
+            else if (gap <= 7000) length = 16;
+            else if (gap <= 12000) length = 4;
+            else return null;
+        }
+
+        var album = 0;
+        if (track.album && song.album && song.album.name && norm(song.album.name) === norm(track.album)) {
+            album = 20;
+        }
+
+        // The official upload is the most played one; a small nudge, never a reason on its own.
+        var plays = Number(song.playCount) || 0;
+        var popularity = plays > 0 ? Math.min(6, Math.floor(Math.log(plays) / Math.LN10)) : 0;
+
+        // Without the artist lining up, only an exact title on the same album counts.
+        if (!artist) {
+            if (!strict() && title === 100 && length >= 16) { /* loose mode */ }
+            else if (title !== 100 || !album || length < 16) return null;
+        }
+
+        var total = title + artist + length + album + popularity;
+        if (total < 110) return null;
+        return total;
+    }
+
+    function queriesFor(track) {
+        var out = [], seen = {};
+        function add(q) {
+            q = trim(String(q || '').replace(/\s+/g, ' '));
+            if (q.length < 2 || q.length > 120) return;
+            var key = squash(q);
+            if (!key || seen[key]) return;
+            seen[key] = true;
+            out.push(q);
+        }
+        var artists = list(track.artists);
+        add(track.title + ' ' + (artists[0] || track.artist || ''));
+        add(track.title + ' ' + (track.artist || ''));
+        add(track.title + ' ' + (track.album || ''));
+        add(track.title);
+        return out.slice(0, MAX_QUERIES);
+    }
+
+    // ---------------------------------------------------------------- cache
+
+    var cache = [];
+    function cacheKey(track) {
+        return String(track.uri || track.id || '') + '|' + norm(track.title) + '|' + norm(track.artist);
+    }
+    function cached(track) {
+        var key = cacheKey(track), now = Date.now();
+        for (var i = 0; i < cache.length; i++) {
+            if (cache[i].key === key && now - cache[i].at < CACHE_MS) return cache[i].value;
+        }
+        return null;
+    }
+    function remember(track, value) {
+        cache.push({ key: cacheKey(track), at: Date.now(), value: value });
+        while (cache.length > CACHE_MAX) cache.shift();
+    }
+
+    // ---------------------------------------------------------------- resolving
+
+    function resolve(track, budget) {
+        if (!track || !track.title) return null;
+        var hit = cached(track);
+        if (hit) return hit;
+
+        var end = Date.now() + budget;
+        function left() { return end - Date.now(); }
+
+        var queries = queriesFor(track), best = null, bestScore = 0, tried = {};
+        for (var q = 0; q < queries.length; q++) {
+            if (left() < 2000) break;
+            var songs;
+            try {
+                songs = songsFor(queries[q], Math.min(7000, Math.max(1500, left() - 500)));
+            } catch (e) {
+                log(T('api-failed') + ': ' + (e.message || e));
+                continue;
+            }
+            for (var s = 0; s < songs.length; s++) {
+                var song = songs[s];
+                if (!song || !song.id || tried[song.id]) continue;
+                tried[song.id] = true;
+                var value = score(song, track);
+                if (value === null || value <= bestScore) continue;
+                best = song;
+                bestScore = value;
+            }
+            // A confident answer ends the search; a thin one is worth another query.
+            if (best && bestScore >= 150) break;
+        }
+
+        if (!best) {
+            log(T('not-found') + (track.title ? ': ' + track.title : ''));
+            return null;
+        }
+
+        var files;
+        try {
+            files = filesOf(best, Math.min(7000, Math.max(1500, left())));
+        } catch (e) {
+            log(T('api-failed') + ': ' + (e.message || e));
+            return null;
+        }
+        if (!files.length) {
+            log(T('no-audio') + ': ' + best.name);
+            return null;
+        }
+
+        var usable = [];
+        for (var f = 0; f < files.length && f < 3; f++) {
+            if (left() < 1200) break;
+            if (!probe(files[f], Math.min(6000, Math.max(1200, left())))) continue;
+            usable.push(files[f]);
+        }
+        if (!usable.length) {
+            log(T('no-audio') + ': ' + best.name);
+            return null;
+        }
+
+        var answer = { song: best, files: usable };
+        remember(track, answer);
+        return answer;
+    }
+
+    // ---------------------------------------------------------------- hooks
+
+    myspoti.provide('audio-source', function (track) {
+        var answer;
+        try {
+            answer = resolve(track, AUDIO_BUDGET);
+        } catch (e) {
+            log(T('api-failed') + ': ' + (e.message || e));
+            return null;
+        }
+        if (!answer) return null;
+        var file = answer.files[0];
+        return {
+            url: file.url,
+            mimeType: 'audio/mp4',
+            durationMs: track.durationMs,
+            expiresInMs: 600000,
+            source: 'JioSaavn · AAC ' + file.kbps + ' kbps'
+        };
+    });
+
+    myspoti.provide('download-source', function (track) {
+        var answer;
+        try {
+            answer = resolve(track, DOWNLOAD_BUDGET);
+        } catch (e) {
+            log(T('api-failed') + ': ' + (e.message || e));
+            return [];
+        }
+        if (!answer) return [];
+        var out = [];
+        for (var i = 0; i < answer.files.length && out.length < 3; i++) {
+            var file = answer.files[i];
+            var entry = {
+                url: file.url,
+                format: 'm4a',
+                provider: 'JioSaavn (AAC ' + file.kbps + ' kbps)',
+                isrcMatched: false
+            };
+            if (file.size) entry.sizeHint = file.size;
+            out.push(entry);
+        }
+        return out;
+    });
+
+    myspoti.provide('status', function () {
+        try {
+            var r = myspoti.http.get(API + '/', { timeout: 3000 });
+            return r && r.ok
+                ? { live: true, detail: 'JioSaavn answers' }
+                : { live: false, detail: 'JioSaavn did not answer' };
+        } catch (e) {
+            return { live: false, detail: T('api-failed') };
+        }
+    });
+
+    // For the desktop harness: the matching rules, without the app.
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = { norm: norm, score: score, queriesFor: queriesFor, pick: pick };
+    }
+}());
