@@ -5,13 +5,13 @@
     {
       "id": "io.github.prakha194.melzo.jiosaavn",
       "name": "Melzo — JioSaavn",
-      "version": "1.0.2",
-      "versionCode": 3,
+      "version": "1.0.3",
+      "versionCode": 4,
       "author": "Prashant",
       "description": "Streams and downloads the song you are playing from JioSaavn, in AAC up to 320 kbps, and only answers when the recording matches beyond doubt.",
-      "url": "https://github.com/prakha194/Melzo-JioSaavn-Extension/releases/download/v1.0.2/extension.zip",
-      "sha256": "836fcc731bcc9a850f209dc52b5d523b22af21799dcf4053bb7b9ed97a9a3198",
-      "size": 32851,
+      "url": "https://github.com/prakha194/Melzo-JioSaavn-Extension/releases/download/v1.0.3/extension.zip",
+      "sha256": "232e5a1e18aac1d4715a04f4ecc4f589c525f9d84851a07e3bfb3da38074dc22",
+      "size": 33347,
       "icon_url": "https://raw.githubusercontent.com/prakha194/Melzo-JioSaavn-Extension/main/icon.png",
       "homepage": "https://github.com/prakha194/Melzo-JioSaavn-Extension",
       "updated_at": "2026-12-04",
@@ -23,7 +23,7 @@
         "downloads",
         "melzo"
       ],
-      "changelog": "1.0.2 — a length that differs (a film and an album cut of one song) no longer refuses the match; only a title that is another recording (lofi, remix, cover, karaoke) does. The file is handed over with a browser User-Agent and a JioSaavn Referer, a refused address is retried at the next quality, and the log shows the file's HTTP status, type and size."
+      "changelog": "1.0.3 — the title must now be the song itself: a film or album suffix is ignored, but a different title that merely contains it (\"Tum Hi Ho 2.0\") no longer matches, which is what played the wrong song. Search tries the bare title too, so more songs are found, and downloads carry the same browser headers as the stream."
     }
   ]
 }

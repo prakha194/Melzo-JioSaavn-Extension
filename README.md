@@ -36,11 +36,11 @@ The song stays the Spotify song: like, lyrics, queue and Canvas work as usual. O
 
 ## How the match is made
 
-Every play is a search on JioSaavn (`/api/search/songs`), then a score over the results:
+Every play is a search on JioSaavn (`/api/search/songs`) — the bare title first, then the title with the artist, then with the album — then a score over the results:
 
-- **Title** — exact, or the same title with a film/album suffix. Anything else is dropped.
+- **Title** — the same title once a film, album, `feat.` or dashed suffix is off: `Tum Hi Ho (From "Aashiqui 2")` is `Tum Hi Ho`. A different title that merely contains it — `Tum Hi Ho 2.0`, `Kesariya Lofi Flip` — is another song and is dropped.
 - **Version words** — `lofi`, `remix`, `cover`, `unplugged`, `slowed`, `instrumental`, `karaoke`, `8d`, `live`… must be on both sides or neither. A lofi flip never stands in for the song.
-- **Artist** — one of the song's artists must appear among the JioSaavn credits (primary or featured). `A.R. Rahman` and `A R Rahman` are the same name.
+- **Artist** — one of the song's artists must appear among the JioSaavn credits (primary or featured). `A.R. Rahman` and `A R Rahman` are the same name. Without it, the same album, or a length that matches to the second, still answers.
 - **Length** — within 3 s of the Spotify length scores best. A bigger gap (a film cut and an album cut) only ranks the candidate lower; it never drops it.
 - **Album** and **play count** break ties, so the official upload wins over duplicates.
 

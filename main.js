@@ -15,7 +15,7 @@
     var UA = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) ' +
         'Chrome/126.0.0.0 Mobile Safari/537.36';
     var PAGE_SIZE = 10;
-    var MAX_QUERIES = 3;
+    var MAX_QUERIES = 4;
     var CACHE_MS = 600000;
     var CACHE_MAX = 24;
     // A hook call is short (15 s for audio, 30 s for downloads). Each request gets a slice of it.
@@ -203,26 +203,39 @@
         } catch (e) { return true; }
     }
 
+    // The title without its bracketed or dashed suffixes:
+    // "Tum Hi Ho (From "Aashiqui 2")" and "Tum Hi Ho - From "Aashiqui 2"" are both "tum hi ho".
+    function cleanTitle(value) {
+        var s = String(value === null || value === undefined ? '' : value);
+        s = s.replace(/[\(\[]\s*[^\)\]]*[\)\]]/g, ' ');
+        s = s.replace(/\s+[-\u2013\u2014]\s+.*$/, ' ');
+        s = s.replace(/\s+(feat\.?|ft\.?|featuring)\s+.*$/i, ' ');
+        return norm(s);
+    }
+
     // null: not this song at all. Otherwise a number: higher is a better match.
     function score(song, track) {
-        var want = norm(track.title), have = norm(song.name || song.title);
+        var haveFull = norm(song.name || song.title), wantFull = norm(track.title);
+        var have = cleanTitle(song.name || song.title), want = cleanTitle(track.title);
         if (!want || !have) return null;
 
-        var title;
-        if (have === want) title = 100;
-        else if (have.indexOf(want) === 0) title = 78;          // "Tum Hi Ho (From "Aashiqui 2")"
-        else if (have.indexOf(want) > 0) title = 66;
-        else if (want.indexOf(have) === 0) title = 70;
-        else return null;
-
+        // Another recording of the song is not this song, whatever its length.
         for (var v = 0; v < HARD.length; v++) {
             var word = HARD[v];
-            if ((have.indexOf(word) >= 0) !== (want.indexOf(word) >= 0)) return null;
+            if ((haveFull.indexOf(word) >= 0) !== (wantFull.indexOf(word) >= 0)) return null;
         }
         var soft = 0;
         for (var w = 0; w < SOFT.length; w++) {
-            if ((have.indexOf(SOFT[w]) >= 0) !== (want.indexOf(SOFT[w]) >= 0)) soft = -15;
+            if ((haveFull.indexOf(SOFT[w]) >= 0) !== (wantFull.indexOf(SOFT[w]) >= 0)) soft = -15;
         }
+
+        // The title itself must be the song: an exact title once the film or album suffix is off.
+        // A title that merely contains it ("Tum Hi Ho 2.0") is another song, and only the loose
+        // setting lets it through.
+        var title;
+        if (have === want) title = 100;
+        else if (!strict() && (have.indexOf(want) === 0 || want.indexOf(have) === 0)) title = 70;
+        else return null;
 
         var wanted = [], artists = artistsOf(song), artist = 0;
         list(track.artists).concat([track.artist]).forEach(function (name) {
@@ -235,17 +248,18 @@
             }
         }
 
-        var length = 0, seconds = Number(song.duration) || 0, gap = -1;
+        var length = 0, seconds = Number(song.duration) || 0;
         if (track.durationMs > 0 && seconds > 0) {
-            gap = Math.abs(seconds * 1000 - track.durationMs);
+            var gap = Math.abs(seconds * 1000 - track.durationMs);
             if (gap <= 3000) length = 30;
             else if (gap <= 7000) length = 16;
             else if (gap <= 12000) length = 4;
-            // A bigger gap is a different cut (film vs album), which ranks lower but can still answer.
+            // A bigger gap is a different cut (film vs album): it ranks lower, it does not refuse.
         }
 
         var album = 0;
-        if (track.album && song.album && song.album.name && norm(song.album.name) === norm(track.album)) {
+        if (track.album && song.album && song.album.name &&
+            cleanTitle(song.album.name) === cleanTitle(track.album)) {
             album = 20;
         }
 
@@ -253,8 +267,9 @@
         var plays = Number(song.playCount) || 0;
         var popularity = plays > 0 ? Math.min(6, Math.floor(Math.log(plays) / Math.LN10)) : 0;
 
-        // Without the artist lining up, only an exact title on the same album counts.
-        if (!artist && strict() && !(title === 100 && album)) return null;
+        // The song's own artist is the proof. Without it, the same album or a length that matches
+        // to the second must be: a cover never lands on the same second as the original.
+        if (!artist && !(album && length >= 16) && length < 30) return null;
 
         var total = title + artist + length + album + popularity + soft;
         if (total < 90) return null;
@@ -272,10 +287,15 @@
             out.push(q);
         }
         var artists = list(track.artists);
-        add(track.title + ' ' + (artists[0] || track.artist || ''));
-        add(track.title + ' ' + (track.artist || ''));
+        var first = artists[0] || track.artist || '';
+        // JioSaavn indexes "Tum Hi Ho", rarely the film suffix Spotify puts on the title.
+        var bare = String(track.title || '')
+            .replace(/[\(\[]\s*[^\)\]]*[\)\]]/g, ' ')
+            .replace(/\s+[-\u2013\u2014]\s+.*$/, ' ');
+        add(bare + ' ' + first);
+        add(bare);
+        add(track.title + ' ' + first);
         add(track.title + ' ' + (track.album || ''));
-        add(track.title);
         return out.slice(0, MAX_QUERIES);
     }
 
@@ -409,6 +429,7 @@
             var entry = {
                 url: file.url,
                 format: 'm4a',
+                headers: { 'User-Agent': UA, Referer: 'https://www.jiosaavn.com/' },
                 provider: 'JioSaavn (AAC ' + file.kbps + ' kbps)',
                 isrcMatched: false
             };
