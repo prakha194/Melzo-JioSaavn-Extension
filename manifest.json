@@ -1,11 +1,11 @@
 {
   "id": "io.github.prakha194.melzo.jiosaavn",
   "name": "Melzo — JioSaavn",
-  "version": "1.0.3",
-  "versionCode": 4,
+  "version": "1.0.4",
+  "versionCode": 5,
   "apiVersion": 1,
   "author": "Prashant",
-  "description": "Streams and downloads the song you are playing from JioSaavn, in AAC up to 320 kbps. Finds the official recording by title, artist, album and length, and only answers when the match is certain. Made for Melzo, an ad-free Spotify music player.",
+  "description": "Streams and downloads the song you are playing from JioSaavn, in AAC up to 320 kbps. Made for Melzo, an ad-free Spotify music player.",
   "homepage": "https://github.com/prakha194/Melzo-JioSaavn-Extension",
   "category": "tools",
   "tags": [
@@ -15,7 +15,7 @@
     "downloads",
     "melzo"
   ],
-  "changelog": "1.0.3 — the title must now be the song itself: a film or album suffix is ignored, but a different title that merely contains it (\"Tum Hi Ho 2.0\") no longer matches, which is what played the wrong song. Search tries the bare title too, so more songs are found, and downloads carry the same browser headers as the stream.",
+  "changelog": "Finds songs the search buries, and titles spelled with double letters (Tumm Se Tumm Tak).",
   "welcome": {
     "message": "Plays the song you pick from JioSaavn instead of Spotify, in AAC up to 320 kbps. Works for the whole queue, and downloads come from the same source.",
     "steps": [

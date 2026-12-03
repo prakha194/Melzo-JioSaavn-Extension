@@ -14,7 +14,7 @@
     // The CDN is happiest with a browser-shaped request; Melzo sends these with the file.
     var UA = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) ' +
         'Chrome/126.0.0.0 Mobile Safari/537.36';
-    var PAGE_SIZE = 10;
+    var PAGE_SIZE = 20;
     var MAX_QUERIES = 4;
     var CACHE_MS = 600000;
     var CACHE_MAX = 24;
@@ -69,6 +69,12 @@
 
     function squash(value) {
         return norm(value).replace(/\s+/g, '');
+    }
+
+    // JioSaavn spells titles with doubled letters where Spotify does not: "Tumm Se Tumm Tak".
+    // Collapsing a run of the same letter to one makes the two the same title.
+    function loose(value) {
+        return norm(value).replace(/(.)\1+/g, '$1');
     }
 
     // "A.R. Rahman" and "A R Rahman" are the same person.
@@ -233,7 +239,7 @@
         // A title that merely contains it ("Tum Hi Ho 2.0") is another song, and only the loose
         // setting lets it through.
         var title;
-        if (have === want) title = 100;
+        if (have === want || loose(have) === loose(want)) title = 100;
         else if (!strict() && (have.indexOf(want) === 0 || want.indexOf(have) === 0)) title = 70;
         else return null;
 
@@ -267,9 +273,9 @@
         var plays = Number(song.playCount) || 0;
         var popularity = plays > 0 ? Math.min(6, Math.floor(Math.log(plays) / Math.LN10)) : 0;
 
-        // The song's own artist is the proof. Without it, the same album or a length that matches
-        // to the second must be: a cover never lands on the same second as the original.
-        if (!artist && !(album && length >= 16) && length < 30) return null;
+        // The song's own artist is the proof. Without it, the same album, or a length that matches
+        // to the second, must be: JioSaavn often credits a song to its label's artist instead.
+        if (!artist && !album && length < 30) return null;
 
         var total = title + artist + length + album + popularity + soft;
         if (total < 90) return null;
@@ -317,6 +323,35 @@
         while (cache.length > CACHE_MAX) cache.shift();
     }
 
+    // The songs of the album whose name is the track's, so a song the search ranks too low is
+    // still found. Returns the best song of it, or null.
+    function fromAlbum(track, timeout, tried) {
+        var body = get(API + '/api/search/albums?query=' + encodeURIComponent(track.album) +
+            '&page=0&limit=5', timeout);
+        if (!body || !body.data) return null;
+        var albums = list(body.data.results), best = null, bestScore = 0;
+        for (var a = 0; a < albums.length; a++) {
+            var album = albums[a];
+            if (!album || !album.url) continue;
+            if (loose(album.name || '') !== loose(track.album)) continue;
+            var albumBody = get(API + '/api/albums?link=' + encodeURIComponent(album.url), timeout);
+            if (!albumBody || !albumBody.data) continue;
+            var songs = list(albumBody.data.songs);
+            for (var i = 0; i < songs.length; i++) {
+                var song = songs[i];
+                if (!song || !song.id || tried[song.id]) continue;
+                tried[song.id] = true;
+                var value = score(song, track);
+                if (value === null || value <= bestScore) continue;
+                best = song;
+                bestScore = value;
+            }
+            if (best) break;
+        }
+        if (best) log('found on the album ' + track.album);
+        return best;
+    }
+
     // ---------------------------------------------------------------- resolving
 
     function resolve(track, budget) {
@@ -349,6 +384,21 @@
             }
             // A confident answer ends the search; a thin one is worth another query.
             if (best && bestScore >= 150) break;
+        }
+
+        // A small song (a few plays) sits far down the song search, past anything worth paging
+        // through. The album it is on is still found by name, and its track list holds it.
+        if (track.album && left() > 4000 && (!best || bestScore < 140)) {
+            try {
+                var onAlbum = fromAlbum(track, Math.min(6000, left() - 1500), tried);
+                var onAlbumScore = onAlbum ? score(onAlbum, track) : null;
+                if (onAlbumScore !== null && onAlbumScore > bestScore) {
+                    best = onAlbum;
+                    bestScore = onAlbumScore;
+                }
+            } catch (e) {
+                log(T('api-failed') + ': ' + (e.message || e));
+            }
         }
 
         if (!best) {
