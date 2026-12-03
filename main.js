@@ -214,12 +214,25 @@
 
     // The title without its bracketed or dashed suffixes:
     // "Tum Hi Ho (From "Aashiqui 2")" and "Tum Hi Ho - From "Aashiqui 2"" are both "tum hi ho".
+    // Words a JioSaavn title carries that are not part of the song's name.
+    var NOISE = ['full song', 'full video', 'video song', 'official video', 'official music video',
+        'lyrical video', 'lyric video', 'with lyrics', 'lyrical', 'lyrics', 'audio song',
+        'audio', 'video', 'song'];
+
     function cleanTitle(value) {
         var s = String(value === null || value === undefined ? '' : value);
         s = s.replace(/[\(\[]\s*[^\)\]]*[\)\]]/g, ' ');
         s = s.replace(/\s+[-\u2013\u2014]\s+.*$/, ' ');
         s = s.replace(/\s+(feat\.?|ft\.?|featuring)\s+.*$/i, ' ');
-        return norm(s);
+        s = norm(s);
+        // "Kesariya Full Song", "Tum Hi Ho Song": the trailing word is the page's, not the title's.
+        for (var i = 0; i < NOISE.length; i++) {
+            var tail = ' ' + NOISE[i];
+            if (s.length > tail.length && s.slice(-tail.length) === tail) {
+                s = trim(s.slice(0, -tail.length));
+            }
+        }
+        return s;
     }
 
     // null: not this song at all. Otherwise a number: higher is a better match.
