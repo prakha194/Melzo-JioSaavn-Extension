@@ -5,13 +5,13 @@
     {
       "id": "io.github.prakha194.melzo.jiosaavn",
       "name": "Melzo — JioSaavn",
-      "version": "1.0.4",
-      "versionCode": 5,
+      "version": "1.0.5",
+      "versionCode": 6,
       "author": "Prashant",
       "description": "Streams and downloads the song you are playing from JioSaavn, in AAC up to 320 kbps.",
-      "url": "https://github.com/prakha194/Melzo-JioSaavn-Extension/releases/download/v1.0.4/extension.zip",
-      "sha256": "5bdf4b3ecb4e15249ee3b5d5b293ff8f3bcd54f0ea2fc23935825c0cd03cf9fd",
-      "size": 33753,
+      "url": "https://github.com/prakha194/Melzo-JioSaavn-Extension/releases/download/v1.0.5/extension.zip",
+      "sha256": "c85fb491c6d9f7394ac77c9decba2ad12bef823306eafa0cc0f53f4a6d4913b7",
+      "size": 33821,
       "icon_url": "https://raw.githubusercontent.com/prakha194/Melzo-JioSaavn-Extension/main/icon.png",
       "homepage": "https://github.com/prakha194/Melzo-JioSaavn-Extension",
       "updated_at": "2026-12-04",
@@ -23,7 +23,7 @@
         "downloads",
         "melzo"
       ],
-      "changelog": "Finds songs the search buries, and titles spelled with double letters (Tumm Se Tumm Tak)."
+      "changelog": "Streams and downloads in the highest quality from JioSaavn."
     }
   ]
 }

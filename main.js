@@ -254,13 +254,15 @@
             }
         }
 
+        // The length is the hard proof that the audio is this song and not another one with the
+        // same title: 25 seconds off is a different recording, and it is refused, not ranked low.
         var length = 0, seconds = Number(song.duration) || 0;
         if (track.durationMs > 0 && seconds > 0) {
             var gap = Math.abs(seconds * 1000 - track.durationMs);
+            if (gap > 25000) return null;
             if (gap <= 3000) length = 30;
             else if (gap <= 7000) length = 16;
             else if (gap <= 12000) length = 4;
-            // A bigger gap is a different cut (film vs album): it ranks lower, it does not refuse.
         }
 
         var album = 0;
@@ -303,6 +305,11 @@
         add(track.title + ' ' + first);
         add(track.title + ' ' + (track.album || ''));
         return out.slice(0, MAX_QUERIES);
+    }
+
+    function clock(seconds) {
+        var s = Math.round(Number(seconds) || 0);
+        return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
     }
 
     // ---------------------------------------------------------------- cache
@@ -431,7 +438,8 @@
 
         var answer = { song: best, files: usable };
         remember(track, answer);
-        log('playing ' + best.name + ' · AAC ' + usable[0].kbps + ' kbps');
+        log('playing ' + best.name + (best.duration ? ' · ' + clock(best.duration) : '') +
+            ' · AAC ' + usable[0].kbps + ' kbps');
         return answer;
     }
 

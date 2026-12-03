@@ -1,8 +1,8 @@
 {
   "id": "io.github.prakha194.melzo.jiosaavn",
   "name": "Melzo — JioSaavn",
-  "version": "1.0.4",
-  "versionCode": 5,
+  "version": "1.0.5",
+  "versionCode": 6,
   "apiVersion": 1,
   "author": "Prashant",
   "description": "Streams and downloads the song you are playing from JioSaavn, in AAC up to 320 kbps. Made for Melzo, an ad-free Spotify music player.",
@@ -15,7 +15,7 @@
     "downloads",
     "melzo"
   ],
-  "changelog": "Finds songs the search buries, and titles spelled with double letters (Tumm Se Tumm Tak).",
+  "changelog": "Streams and downloads in the highest quality from JioSaavn.",
   "welcome": {
     "message": "Plays the song you pick from JioSaavn instead of Spotify, in AAC up to 320 kbps. Works for the whole queue, and downloads come from the same source.",
     "steps": [

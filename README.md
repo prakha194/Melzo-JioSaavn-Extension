@@ -41,7 +41,7 @@ Every play is a search on JioSaavn (`/api/search/songs`) — the bare title firs
 - **Title** — the same title once a film, album, `feat.` or dashed suffix is off: `Tum Hi Ho (From "Aashiqui 2")` is `Tum Hi Ho`. A different title that merely contains it — `Tum Hi Ho 2.0`, `Kesariya Lofi Flip` — is another song and is dropped.
 - **Version words** — `lofi`, `remix`, `cover`, `unplugged`, `slowed`, `instrumental`, `karaoke`, `8d`, `live`… must be on both sides or neither. A lofi flip never stands in for the song.
 - **Artist** — one of the song's artists must appear among the JioSaavn credits (primary or featured). `A.R. Rahman` and `A R Rahman` are the same name. Without it, the same album, or a length that matches to the second, still answers.
-- **Length** — within 3 s of the Spotify length scores best. A bigger gap (a film cut and an album cut) only ranks the candidate lower; it never drops it.
+- **Length** — the hard proof. Within 3 s scores best, up to 25 s is accepted (a film cut and an album cut), and past that the candidate is refused: same title, different recording.
 - **Album** and **play count** break ties, so the official upload wins over duplicates.
 
 Before answering, the extension reads one byte of the file with a `Range` request to be sure the address answers with audio, and to learn its size. No confident match → no answer, and Melzo plays the song on Spotify as before.
