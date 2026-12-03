@@ -256,15 +256,18 @@
             }
         }
 
-        // The length is the hard proof that the audio is this song and not another one with the
-        // same title: 25 seconds off is a different recording, and it is refused, not ranked low.
-        var length = 0, seconds = Number(song.duration) || 0;
+        // The length proves the audio is this song. With the song's own artist on the candidate a
+        // wide gap is still the same song (a film cut and an album cut, an edit); without the
+        // artist the length has to be close, because the title alone proves nothing.
+        var length = 0, seconds = Number(song.duration) || 0, gap = -1;
         if (track.durationMs > 0 && seconds > 0) {
-            var gap = Math.abs(seconds * 1000 - track.durationMs);
-            if (gap > 25000) return null;
+            gap = Math.abs(seconds * 1000 - track.durationMs);
+            if (gap > 60000) return null;
             if (gap <= 3000) length = 30;
             else if (gap <= 7000) length = 16;
             else if (gap <= 12000) length = 4;
+            else if (gap <= 25000) length = 0;
+            else length = -10;
         }
 
         var album = 0;
@@ -277,9 +280,9 @@
         var plays = Number(song.playCount) || 0;
         var popularity = plays > 0 ? Math.min(6, Math.floor(Math.log(plays) / Math.LN10)) : 0;
 
-        // The song's own artist is the proof. Without it, the same album, or a length that matches
-        // to the second, must be: JioSaavn often credits a song to its label's artist instead.
-        if (!artist && !album && length < 30) return null;
+        // The song's own artist is the proof. Without it, the same album or a length that matches
+        // to the second must be: JioSaavn often credits a song to its label's artist instead.
+        if (!artist && !(album && (gap < 0 || gap <= 25000)) && length < 30) return null;
 
         var total = title + artist + length + album + popularity + soft;
         if (total < 90) return null;
