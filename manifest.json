@@ -1,8 +1,8 @@
 {
   "id": "io.github.prakha194.melzo.jiosaavn",
   "name": "Melzo — JioSaavn",
-  "version": "1.0.16",
-  "versionCode": 17,
+  "version": "1.0.17",
+  "versionCode": 18,
   "apiVersion": 1,
   "author": "Prashant",
   "description": "Streams and downloads the song you are playing from JioSaavn, in AAC up to 320 kbps. Made for Melzo, an ad-free Spotify music player.",

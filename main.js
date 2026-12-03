@@ -309,12 +309,12 @@
         var plays = Number(song.playCount) || 0;
         var popularity = plays > 0 ? Math.min(6, Math.floor(Math.log(plays) / Math.LN10)) : 0;
 
-        // The song's own artist is the proof, and it carries a wide length (a film cut against an
-        // album cut). The album alone is weaker proof: it can hold a reprise or an extended take of
-        // the same title, so the length must be close. A title on its own proves nothing.
-        if (!artist && !album) return null;
-        if (!artist && gap > 25000) return null;
-        if (artist && gap > 60000) return null;
+        // The singer is the proof, and only the singer. JioSaavn holds several songs under one
+        // title by different artists ("Alfaaz" alone has six), and a cover carries the original's
+        // title, often on a same-named album. Without one of the song's own artists in the credits
+        // there is no answer at all: silence is better than another singer.
+        if (!artist) return null;
+        if (gap > 60000) return null;
 
         var total = title + artist + length + album + popularity + soft;
         if (total < 90) return null;
@@ -492,7 +492,8 @@
         }
 
         if (!ranked.length) {
-            log(T('not-found') + (track.title ? ': ' + track.title : ''));
+            log(T('not-found') + (track.title ? ': ' + track.title : '') +
+                (track.artist ? ' (no JioSaavn entry credits ' + track.artist + ')' : ''));
             rememberMiss(track);
             return null;
         }
@@ -515,7 +516,7 @@
             for (var f = 0; f < files.length && f < 3; f++) {
                 if (left() < 1200) break;
                 if (!probe(files[f], Math.min(5000, Math.max(1200, left())))) continue;
-                if (!sameLengthFile(files[f], track, artistHit(candidate, track) ? 60000 : 25000)) {
+                if (!sameLengthFile(files[f], track, 60000)) {
                     log('file of ' + candidate.name + ' is ' + clock(secondsOf(files[f])) +
                         ', not ' + clock(track.durationMs / 1000) + ': another recording');
                     continue;
