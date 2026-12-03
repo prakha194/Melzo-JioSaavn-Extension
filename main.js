@@ -425,7 +425,10 @@
 
     function resolve(track, budget) {
         if (!track || !track.title) return null;
-        log('asked: ' + track.title + (track.artist ? ' — ' + track.artist : ''));
+        // What Melzo sent, in full: a wrong answer is only recognisable next to its question.
+        log('asked: ' + track.title + (track.artist ? ' — ' + track.artist : '') +
+            (track.album ? ' · ' + track.album : ' · no album') +
+            (track.durationMs > 0 ? ' · ' + clock(track.durationMs / 1000) : ' · no length'));
         var hit = cached(track);
         if (hit) return hit;
         if (recentMiss(track)) {
