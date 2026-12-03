@@ -16,13 +16,13 @@
         'Chrome/126.0.0.0 Mobile Safari/537.36';
     var PAGE_SIZE = 20;
     var MAX_QUERIES = 3;
-    var PAGES = 3;
-    var MAX_CALLS = 8;
+    var PAGES = 2;
+    var MAX_CALLS = 5;
     var CACHE_MS = 600000;
     var CACHE_MAX = 24;
     // A hook call is short (15 s for audio, 30 s for downloads). Each request gets a slice of it.
-    var AUDIO_BUDGET = 13000;
-    var DOWNLOAD_BUDGET = 26000;
+    var AUDIO_BUDGET = 11000;
+    var DOWNLOAD_BUDGET = 22000;
 
     var MESSAGES = {
         'not-found': 'No JioSaavn song matched this track',
@@ -379,11 +379,12 @@
         var queries = queriesFor(track), best = null, bestScore = 0, tried = {}, calls = 0, done = false;
         for (var q = 0; q < queries.length && !done; q++) {
             for (var page = 0; page < PAGES && !done; page++) {
-                if (left() < 2500 || calls >= MAX_CALLS) { done = true; break; }
+                // Leave room for the file check after the search: a hook that overruns is a miss.
+                if (left() < 4000 || calls >= MAX_CALLS) { done = true; break; }
                 var songs;
                 try {
                     calls++;
-                    songs = songsFor(queries[q], Math.min(7000, Math.max(1500, left() - 500)), page);
+                    songs = songsFor(queries[q], Math.min(4000, Math.max(1500, left() - 3000)), page);
                 } catch (e) {
                     log(T('api-failed') + ': ' + (e.message || e));
                     break;
@@ -406,9 +407,9 @@
 
         // A small song (a few plays) sits far down the song search, past anything worth paging
         // through. The album it is on is still found by name, and its track list holds it.
-        if (track.album && left() > 4000 && (!best || bestScore < 140)) {
+        if (track.album && left() > 5000 && (!best || bestScore < 140)) {
             try {
-                var onAlbum = fromAlbum(track, Math.min(6000, left() - 1500), tried);
+                var onAlbum = fromAlbum(track, Math.min(4000, left() - 2500), tried);
                 var onAlbumScore = onAlbum ? score(onAlbum, track) : null;
                 if (onAlbumScore !== null && onAlbumScore > bestScore) {
                     best = onAlbum;
@@ -508,13 +509,12 @@
         return out;
     });
 
+    // Always live. A source that Melzo marks inactive is never asked again, and one bad answer
+    // here (a 5xx, a slow worker) would switch every song off. A miss costs one request instead.
     myspoti.provide('status', function () {
-        // A slow or missing answer must never switch the extension off: Melzo just gets no audio.
         try {
             var r = myspoti.http.get(API + '/api/search/songs?query=a&limit=1', { timeout: 2500 });
-            if (r && r.ok) return { live: true, detail: 'JioSaavn answers' };
-            if (r && r.status >= 500) return { live: false, detail: 'JioSaavn is down (HTTP ' + r.status + ')' };
-            return { live: true, detail: 'JioSaavn answered HTTP ' + (r ? r.status : '?') };
+            return { live: true, detail: r && r.ok ? 'JioSaavn answers' : 'JioSaavn answered HTTP ' + (r ? r.status : '?') };
         } catch (e) {
             return { live: true, detail: 'JioSaavn is slow right now' };
         }
