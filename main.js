@@ -15,7 +15,9 @@
     var UA = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) ' +
         'Chrome/126.0.0.0 Mobile Safari/537.36';
     var PAGE_SIZE = 20;
-    var MAX_QUERIES = 4;
+    var MAX_QUERIES = 3;
+    var PAGES = 3;
+    var MAX_CALLS = 8;
     var CACHE_MS = 600000;
     var CACHE_MAX = 24;
     // A hook call is short (15 s for audio, 30 s for downloads). Each request gets a slice of it.
@@ -99,9 +101,9 @@
         try { return r.json(); } catch (e) { return null; }
     }
 
-    function songsFor(query, timeout) {
+    function songsFor(query, timeout, page) {
         var url = API + '/api/search/songs?query=' + encodeURIComponent(query) +
-            '&page=0&limit=' + PAGE_SIZE;
+            '&page=' + (page || 0) + '&limit=' + PAGE_SIZE;
         var body = get(url, timeout);
         if (!body) return [];
         var data = body.data;
@@ -300,10 +302,11 @@
         var bare = String(track.title || '')
             .replace(/[\(\[]\s*[^\)\]]*[\)\]]/g, ' ')
             .replace(/\s+[-\u2013\u2014]\s+.*$/, ' ');
-        add(bare + ' ' + first);
+        // The bare title first: an artist in the query wrecks JioSaavn's ranking ("Tu Jaane Na
+        // Pritam" answers with one unrelated raag, while "Tu Jaane Na" answers with 600 songs).
         add(bare);
-        add(track.title + ' ' + first);
-        add(track.title + ' ' + (track.album || ''));
+        add(bare + ' ' + (track.album || ''));
+        add(bare + ' ' + first);
         return out.slice(0, MAX_QUERIES);
     }
 
@@ -370,27 +373,35 @@
         var end = Date.now() + budget;
         function left() { return end - Date.now(); }
 
-        var queries = queriesFor(track), best = null, bestScore = 0, tried = {};
-        for (var q = 0; q < queries.length; q++) {
-            if (left() < 2000) break;
-            var songs;
-            try {
-                songs = songsFor(queries[q], Math.min(7000, Math.max(1500, left() - 500)));
-            } catch (e) {
-                log(T('api-failed') + ': ' + (e.message || e));
-                continue;
+        // A famous song is not the first answer for its own title: "Tu Jaane Na" opens with a
+        // Punjabi song of that name, the film one sits pages down. So the pages are read, and
+        // the requests are capped so the hook still answers in time.
+        var queries = queriesFor(track), best = null, bestScore = 0, tried = {}, calls = 0, done = false;
+        for (var q = 0; q < queries.length && !done; q++) {
+            for (var page = 0; page < PAGES && !done; page++) {
+                if (left() < 2500 || calls >= MAX_CALLS) { done = true; break; }
+                var songs;
+                try {
+                    calls++;
+                    songs = songsFor(queries[q], Math.min(7000, Math.max(1500, left() - 500)), page);
+                } catch (e) {
+                    log(T('api-failed') + ': ' + (e.message || e));
+                    break;
+                }
+                if (!songs.length) break;
+                for (var s = 0; s < songs.length; s++) {
+                    var song = songs[s];
+                    if (!song || !song.id || tried[song.id]) continue;
+                    tried[song.id] = true;
+                    var value = score(song, track);
+                    if (value === null || value <= bestScore) continue;
+                    best = song;
+                    bestScore = value;
+                }
+                // A confident answer ends the search; a thin one is worth another page.
+                if (best && bestScore >= 150) { done = true; break; }
+                if (songs.length < PAGE_SIZE) break;
             }
-            for (var s = 0; s < songs.length; s++) {
-                var song = songs[s];
-                if (!song || !song.id || tried[song.id]) continue;
-                tried[song.id] = true;
-                var value = score(song, track);
-                if (value === null || value <= bestScore) continue;
-                best = song;
-                bestScore = value;
-            }
-            // A confident answer ends the search; a thin one is worth another query.
-            if (best && bestScore >= 150) break;
         }
 
         // A small song (a few plays) sits far down the song search, past anything worth paging

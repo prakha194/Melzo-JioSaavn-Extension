@@ -36,7 +36,7 @@ The song stays the Spotify song: like, lyrics, queue and Canvas work as usual. O
 
 ## How the match is made
 
-Every play is a search on JioSaavn (`/api/search/songs`) — the bare title first, then the title with the artist, then with the album — then a score over the results:
+Every play is a search on JioSaavn (`/api/search/songs`): the **bare title** first — an artist in the query ruins JioSaavn's ranking — then the title with the album, then with the artist, reading up to three pages of 20 results. When the search still has nothing, the album named on the track is looked up and its track list searched. Every candidate is then scored:
 
 - **Title** — the same title once a film, album, `feat.` or dashed suffix is off: `Tum Hi Ho (From "Aashiqui 2")` is `Tum Hi Ho`. A different title that merely contains it — `Tum Hi Ho 2.0`, `Kesariya Lofi Flip` — is another song and is dropped.
 - **Version words** — `lofi`, `remix`, `cover`, `unplugged`, `slowed`, `instrumental`, `karaoke`, `8d`, `live`… must be on both sides or neither. A lofi flip never stands in for the song.
