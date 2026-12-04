@@ -80,13 +80,16 @@
         return norm(value).replace(/(.)\1+/g, '$1');
     }
 
-    // "A.R. Rahman" and "A R Rahman" are the same person.
+    // "A.R. Rahman" and "A R Rahman" are the same person; "Pritam" is "Pritam Chakraborty".
+    // But the shorter name has to START the longer one: "Malik" is not "Hamza Malik", and a
+    // singer whose name merely appears somewhere in a credit is not the song's singer.
     function sameName(a, b) {
         var x = norm(a), y = norm(b);
         if (!x || !y) return false;
         if (x === y) return true;
         if (squash(a) === squash(b)) return true;
-        return x.indexOf(y) >= 0 || y.indexOf(x) >= 0;
+        var short = x.length <= y.length ? x : y, long = x.length <= y.length ? y : x;
+        return long.indexOf(short + ' ') === 0;
     }
 
     function list(value) {
@@ -314,7 +317,7 @@
         // title, often on a same-named album. Without one of the song's own artists in the credits
         // there is no answer at all: silence is better than another singer.
         if (!artist) return null;
-        if (gap > 60000) return null;
+        if (gap > 30000) return null;
 
         var total = title + artist + length + album + popularity + soft;
         if (total < 90) return null;
@@ -516,7 +519,7 @@
             for (var f = 0; f < files.length && f < 3; f++) {
                 if (left() < 1200) break;
                 if (!probe(files[f], Math.min(5000, Math.max(1200, left())))) continue;
-                if (!sameLengthFile(files[f], track, 60000)) {
+                if (!sameLengthFile(files[f], track, 30000)) {
                     log('file of ' + candidate.name + ' is ' + clock(secondsOf(files[f])) +
                         ', not ' + clock(track.durationMs / 1000) + ': another recording');
                     continue;
