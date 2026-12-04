@@ -78,8 +78,5 @@ icon.png        256 px
 
 The package is a zip of `manifest.json`, `main.js`, `icon.png`, `README.md` and `LICENSE` at its root — nothing else. Melzo reads it from the release asset named in `index.json`.
 
-## Credits
-
-The JioSaavn API at `jio-saavn-api.ritubot.workers.dev` is the unofficial [jiosaavn-api](https://github.com/sumitkolhe/jiosaavn-api) by Sumit Kolhe. This extension is not affiliated with JioSaavn or Spotify, and it does not host any audio.
 
 GPL-3.0. Made for [Melzo](https://github.com/prakha194/Melzo).
