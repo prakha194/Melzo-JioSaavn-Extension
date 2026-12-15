@@ -101,8 +101,7 @@ The package is a zip of `manifest.json`, `main.js`, `icon.png`, `README.md` and 
 
 ## Credits
 
-- The approach — JioSaavn's API plus its DES key — follows [LastWave](https://github.com/Clash-Projects/LastWave-native), which does the same in Kotlin.
-- JioSaavn is a trademark of its owners. This extension is unofficial, not affiliated with JioSaavn or Spotify, and it hosts no audio.
+JioSaavn is a trademark of its owners. This extension is unofficial, not affiliated with JioSaavn or Spotify, and it hosts no audio.
 
 ## License
 
