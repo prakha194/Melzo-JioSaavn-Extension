@@ -16,6 +16,10 @@
 
 ---
 
+## Rate it
+
+👍 or 👎 on the [ratings issue](https://github.com/prakha194/Melzo-JioSaavn-Extension/issues/2) — Melzo's store reads those reactions and shows them on the extension's page. Please react rather than comment; a 👎 with a comment (which song, what happened) is the fastest way to get it fixed.
+
 ## Install
 
 1. Melzo → **Settings → Extensions → Store**, add `https://github.com/prakha194/Melzo-JioSaavn-Extension` as a repository and install **Melzo — JioSaavn**
