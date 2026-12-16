@@ -5,16 +5,16 @@
     {
       "id": "io.github.prakha194.melzo.jiosaavn",
       "name": "Melzo — JioSaavn",
-      "version": "1.2.0",
-      "versionCode": 20,
+      "version": "1.2.1",
+      "versionCode": 21,
       "author": "Prashant",
       "description": "Streams and downloads the song you are playing straight from JioSaavn, in AAC up to 320 kbps.",
-      "url": "https://github.com/prakha194/Melzo-JioSaavn-Extension/releases/download/v1.2.0/extension.zip",
-      "sha256": "099181b97e1bf8abc86f3e0a1b7147b4d4b75fb676cd932967412873316fb839",
-      "size": 100399,
+      "url": "https://github.com/prakha194/Melzo-JioSaavn-Extension/releases/download/v1.2.1/extension.zip",
+      "sha256": "caa258a89a151e1d6bb58bbdc3f3760aae2a16a7f17e0c10fae85a395afe4b4e",
+      "size": 100469,
       "icon_url": "https://raw.githubusercontent.com/prakha194/Melzo-JioSaavn-Extension/main/icon.png",
       "homepage": "https://github.com/prakha194/Melzo-JioSaavn-Extension",
-      "updated_at": "2026-12-15",
+      "updated_at": "2026-12-16",
       "category": "tools",
       "tags": [
         "jiosaavn",
@@ -23,7 +23,7 @@
         "downloads",
         "melzo"
       ],
-      "changelog": "Plays straight from JioSaavn: no server in between."
+      "changelog": "Longer first request: JioSaavn can be slow to answer on mobile data."
     }
   ]
 }

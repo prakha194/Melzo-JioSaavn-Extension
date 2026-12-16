@@ -23,11 +23,11 @@
     };
     var PAGE_SIZE = 40;
     var MAX_QUERIES = 3;
-    var MAX_CALLS = 5;
+    var MAX_CALLS = 3;
     var CACHE_MS = 600000;
     var MISS_MS = 90000;
     var CACHE_MAX = 24;
-    var AUDIO_BUDGET = 11000;
+    var AUDIO_BUDGET = 12500;
     var DOWNLOAD_BUDGET = 22000;
 
     var MESSAGES = {
@@ -437,7 +437,7 @@
         var end = Date.now() + budget;
         function left() { return end - Date.now(); }
 
-        var queries = queriesFor(track), ranked = [], tried = {}, calls = 0, best = 0, done = false;
+        var queries = queriesFor(track), ranked = [], tried = {}, calls = 0, best = 0, done = false, askedAt = 0;
         function offer(song, value) {
             if (value === null || !song || !song.id) return;
             for (var i = 0; i < ranked.length; i++) if (ranked[i].song.id === song.id) return;
@@ -448,15 +448,17 @@
         }
 
         for (var q = 0; q < queries.length && !done; q++) {
-            if (left() < 3500 || calls >= MAX_CALLS) break;
+            if (left() < 4000 || calls >= MAX_CALLS) break;
             var songs;
             try {
                 calls++;
-                songs = searchSongs(queries[q], Math.min(3500, Math.max(1500, left() - 2500)));
+                askedAt = Date.now();
+                songs = searchSongs(queries[q], Math.min(calls === 1 ? 7000 : 4000, Math.max(2000, left() - 3000)));
             } catch (e) {
                 log(T('api-failed') + ': ' + (e.message || e));
                 break;
             }
+            log('search "' + queries[q] + '": ' + songs.length + ' songs in ' + (Date.now() - askedAt) + ' ms');
             for (var s = 0; s < songs.length; s++) offer(songs[s], score(songs[s], track));
             if (best >= 150) done = true;
         }
